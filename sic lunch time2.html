@@ -1,0 +1,118 @@
+import React, { useState, useRef } from 'react';
+import Navbar from './components/Navbar';
+import Hero from './components/Hero';
+import SelectorSection from './components/SelectorSection';
+import ResultsSection from './components/ResultsSection';
+import Footer from './components/Footer';
+import { RESTAURANT_DATA } from './data/restaurants';
+import { WeatherType, PriceRangeID, Restaurant } from './types';
+
+function App() {
+  const [weather, setWeather] = useState<WeatherType>('sunny');
+  const [category, setCategory] = useState<string>('전체');
+  const [priceRange, setPriceRange] = useState<PriceRangeID>('all');
+  const [results, setResults] = useState<Restaurant[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [showResults, setShowResults] = useState(false);
+
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  // Constants for filters (needed for logic)
+  const WEATHER_PREF_MAP: Record<WeatherType, string[]> = {
+    'sunny': ['일식', '양식', '기타'],
+    'rainy': ['한식', '중식', '동남아'],
+    'snowy': ['한식', '일식'],
+    'hot': ['일식', '동남아', '기타'],
+    'cold': ['한식', '중식', '양식']
+  };
+
+  const PRICE_LIMITS: Record<PriceRangeID, {min: number, max: number}> = {
+    'all': { min: 0, max: 999999 },
+    'low': { min: 0, max: 10000 },
+    'mid-low': { min: 10001, max: 15000 },
+    'mid-high': { min: 15001, max: 20000 },
+    'high': { min: 20001, max: 999999 },
+  };
+
+  const handleRecommend = () => {
+    setIsLoading(true);
+    setShowResults(false);
+
+    // Simulate API delay/Processing time
+    setTimeout(() => {
+      const scoredList = RESTAURANT_DATA.map(rest => {
+        let score = 0;
+
+        // 1. Rating Score
+        score += (rest.rating - 4) * 30;
+
+        // 2. Distance Score
+        score += Math.max(0, (1000 - rest.distance) / 30);
+
+        // 3. Weather Preference
+        if (WEATHER_PREF_MAP[weather].includes(rest.category)) {
+          score += 20;
+        }
+
+        // 4. Hard Filters via Scoring
+        const limits = PRICE_LIMITS[priceRange];
+        const matchesPrice = rest.avg_price >= limits.min && rest.avg_price <= limits.max;
+        const matchesCat = category === '전체' || rest.category === category;
+
+        if (matchesPrice && matchesCat) {
+          score += 500; // Huge boost for matching hard criteria
+        } else {
+          score -= 1000; // Penalize non-matching
+        }
+
+        // Randomness to rotate suggestions
+        score += Math.random() * 15;
+
+        return { ...rest, score };
+      });
+
+      // Sort by score descending and take top 3
+      const topResults = scoredList.sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 3);
+      
+      setResults(topResults);
+      setIsLoading(false);
+      setShowResults(true);
+
+      // Scroll to results
+      setTimeout(() => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+
+    }, 800);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Navbar />
+      <Hero />
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-12 relative z-10 pb-20 w-full flex-grow">
+        <SelectorSection
+          weather={weather}
+          setWeather={setWeather}
+          category={category}
+          setCategory={setCategory}
+          priceRange={priceRange}
+          setPriceRange={setPriceRange}
+          onRecommend={handleRecommend}
+          isLoading={isLoading}
+        />
+        {showResults && (
+          <ResultsSection 
+            results={results} 
+            weather={weather} 
+            priceRange={priceRange}
+            resultsRef={resultsRef}
+          />
+        )}
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+export default App;
